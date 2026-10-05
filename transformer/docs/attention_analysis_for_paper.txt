@@ -1,0 +1,409 @@
+ATTENTION-BASED CONVERGENT EVIDENCE FOR THE INTEGRATION-SPLIT TEMPORAL-SCALE FINDING
+Notes for manuscript integration into Split_merge_paper_v2
+Prepared 2026-09-08
+
+=================================================================
+0. PURPOSE OF THIS DOCUMENT
+=================================================================
+This document summarizes a separate, ongoing analysis (the "Transformer project")
+that trains an attention-based neural network to decode visual stimulus identity
+from the same kind of population spiking data used in Split_merge_paper_v2, and
+asks whether the network's learned attention spontaneously develops temporal
+structure that relates to the paper's own central finding: the dynamic,
+decoding-optimal temporal scale recovered by the Integration-Split (I-S)
+procedure (Fig 1) and its associated signal/noise autocorrelation explanation
+(Fig 3).
+
+This is NOT a replacement for or replication of the I-S procedure. It is an
+independent method (a different architecture, a different training objective,
+no explicit search over temporal scale at all) being asked whether it converges
+on the same phenomenon. Two distinct claims come out of it, and they should be
+kept separate in the manuscript (see Section 12):
+
+  CLAIM A (safe, well-supported): attention LOCATION converges with decodability
+  CLAIM B (larger, more contested): attention WIDTH reflects something related
+    to an integration/temporal-scale, not just decodability -- partially true,
+    causally validated, but with an honest confound acknowledged.
+
+Status as of this writing: preliminary but with real, statistically significant
+results. Restricted to HVA region, Gabor-patch paradigm only, 11 of 19 available
+sessions incorporated (8 more are mid-training and not yet included). This is
+narrower than the paper's own 4-paradigm x 4-region scope, so it is being
+proposed as a short convergent-evidence section (e.g. Discussion or
+Supplementary), not a new main figure on par with Figs 1-4.
+
+=================================================================
+1. MODEL AND DATA (BRIEF METHODS CONTEXT)
+=================================================================
+- Data: same class of large-scale Neuropixels single-unit spiking data as the
+  main paper (Allen Institute-style recordings), HVA (higher visual areas)
+  region, Gabor-patch stimulus paradigm, per-session recordings.
+- Task: classify the identity of the presented Gabor stimulus from population
+  spike counts in a 250 ms post-stimulus-onset window (an 81-way classification
+  over a 9x9 grid position, i.e. row*9+col).
+- Input windowing ("buf250"): the model's input is expanded to a 750 ms window
+  spanning [-250, +500) ms relative to stimulus onset, binned into 75 bins of
+  10 ms each, giving the attention mechanism buffer context on both sides of
+  the analyzed [0, 250) ms trial window. All width/heatmap metrics below are
+  computed over the full 75-bin buffered domain and only sliced down to the
+  [0, 250) current-trial range for display -- this avoids artificial edge
+  inflation that a hard crop to [0,250) would otherwise cause at the trial
+  boundaries.
+- Architecture: a small Transformer encoder, 2 layers x 4 attention heads,
+  operating on binned per-neuron spike counts as a token sequence over the 75
+  time bins, trained end-to-end on the classification objective only. No
+  explicit search over integration windows, no temporal-scale objective, no
+  access to the paper's I-S procedure or its output at any point in training.
+- Per-session single-model training: one model per (session) rather than
+  pooling sessions, seed 0, standard train/held-out split.
+- As of this writing: 11 sessions have a trained buf250 checkpoint and full
+  attention extraction + ablation results; 8 more are mid-training.
+
+=================================================================
+2. METHOD 1 -- ATTENTION WEIGHT EXTRACTION AND THE LOCATION/HEATMAP FINDING
+   (supports CLAIM A)
+=================================================================
+For each trained checkpoint, attention weights (query time bin x key time bin,
+per layer, per head) are extracted and averaged across held-out trials, giving
+a 2D (query_time, key_time) heatmap per (session, layer, head).
+
+Qualitative finding: layer-0 heads show heatmaps with clear VERTICAL STRIPES --
+i.e. attention is keyed to an absolute stimulus time (certain key-time bins
+receive elevated attention from many/most query times), not a diagonal,
+lag-locked ridge that would indicate a fixed relative-lag preference. Layer-1
+heads are much flatter/less structured.
+
+Because the vertical-stripe pattern means "some time bins attract more
+attention regardless of query," this is directly comparable to a decodability
+curve, and it is: the time bins that attract more attention are the same time
+bins where an independent, non-attention decodability measure (a windowed
+logistic-regression decoder run separately across the trial, distinct from the
+attention model entirely) shows the most information. Since the model is fully
+bidirectional (unmasked attention, sees the whole 750 ms window at once) and
+makes one single trial-level classification decision (not a per-timepoint
+decision), there is no architectural reason this had to happen -- the model
+could have spread attention uniformly, or keyed off some unrelated feature
+(e.g. firing rate, trial edges). That it instead concentrates attention on the
+independently-identified informative time bins is a genuine, non-trivial
+empirical result: an unrelated architecture, trained on nothing but
+classification accuracy, with a completely different (global/bidirectional)
+vantage point than the paper's original local sliding-window decodability
+method, converges on the same answer to "where is the stimulus information."
+
+Recommended framing: this is the safe, easily defensible piece to lead with.
+It does not require asserting anything about temporal integration/memory
+scale -- only that attention allocation (location) recapitulates a known
+decodability signal, discovered via an independent, unsupervised (in the
+sense of untold-where-to-look) mechanism.
+
+=================================================================
+3. METHOD 2 -- ATTENTION WIDTH / EXCESS-WIDTH METRIC AND THE U-SHAPE FINDING
+   (supports CLAIM B)
+=================================================================
+Definitions:
+- For each query time bin, "attention width" summarizes how far in time (in
+  ms) that query's attention distribution reaches over key positions (e.g. a
+  windowed dispersion/spread measure of the query's attention weights over
+  lag).
+- "Excess width" = observed width minus a uniform-attention geometric null
+  (the width you would get if attention were spread uniformly over all valid
+  keys at that query position, which is not flat by construction near trial
+  boundaries). This null-subtraction removes trivial edge/boundary inflation.
+- A density correction (density_correct_key_axis) is additionally applied to
+  rule out a firing-rate confound: because more key tokens carry information
+  when population firing rate is higher at that time, raw attention mass could
+  pool at high-firing-rate times even with zero genuine learned timing
+  preference. The corrected metric adjusts for this before computing width.
+- Head alignment: because each single-session model is trained independently
+  (sharing only initialization, not training), a given raw head INDEX (e.g.
+  "head 2") does not refer to the same functional head across sessions --
+  permutation symmetry means heads can and do swap order across independently
+  trained models. Cross-session aggregation therefore uses consensus
+  clustering (cosine-distance permutation alignment across sessions, exploiting
+  a shared seeded initialization order) rather than trusting raw head index,
+  both for the 1D width-excess curves and for full 2D (query,key) heatmaps.
+
+Main finding (cross-session, cluster-aligned, real-condition models): excess
+width follows a U-SHAPED trajectory across the trial in layer 0 -- wide excess
+(~+15 to +20 ms above the uniform null) in the first ~90 ms post-stimulus-onset,
+dropping to at/below zero mid-trial (~100-200 ms), then rising sharply again
+near trial end (~200-250 ms, up to +20 ms). This is consistent across
+essentially every consensus-aligned cluster in layer 0. Layer 1 shows a much
+weaker/noisier version of the same early-high shape when averaged across heads
+-- see Section 6 for why this "weak average" does not mean "no real effect,"
+since individual layer-1 heads can and do show a strong match to the pattern.
+
+This U-shape is qualitatively the same overall shape (contraction after
+stimulus onset, re-expansion later) as the paper's own I-S optimal-temporal-
+scale trajectory (Fig 1f/1h) -- an independent architecture, given no
+information about the I-S procedure or its output, developing an attention
+pattern with the same qualitative timing.
+
+=================================================================
+4. CONTROL -- RANDOM INITIALIZATION
+=================================================================
+Untrained checkpoints were saved using the identical seeded initialization
+order as the real training runs (so architecture and initialization are
+matched, only training differs), tagged distinctly so they can never
+accidentally enter the real-condition aggregate. These were run through the
+identical extraction/clustering pipeline as the real models.
+
+Result: the U-shape is a TRAINED effect, not an architecture artifact. Real
+excess-width is a smooth, coherent U-shape shared across all 4 clusters,
+magnitude ~+/-20 ms. Random-init excess-width is 5-10x smaller (~+/-2-5 ms),
+noisy, and the 4 clusters do not move together at all (no shared shape). This
+is a clean positive control ruling out "any randomly-initialized attention
+mechanism would show this by construction."
+
+=================================================================
+5. METHOD 3 -- DIGITIZING THE PAPER'S OWN FIG 1F CURVE (independent reference)
+=================================================================
+To compare the learned attention-width pattern to the paper's own measured
+result rather than only to itself (avoiding circularity -- see Section 6), the
+example Integration-Split "Time Scale (ms)" trajectory shown in the paper's own
+Figure 1, panel f, was pixel-digitized directly from the PDF:
+  1. Render the relevant PDF page (ghostscript), crop to the Fig 1f panel.
+  2. Calibrate pixel-to-data-units using the panel's own axis lines and tick
+     labels.
+  3. Trace the plotted curve (dark navy line) pixel-by-pixel.
+  4. Resample onto the same 25 bins x 10 ms (250 ms total, matching the
+     attention analysis's bin structure).
+
+This reproduces the paper's own described shape faithfully: high (~124 ms) at
+t=5 ms, a sharp minimum (~29 ms) at t~=75 ms (the paper's own text states the
+minimum occurs 60-100 ms post-stimulus-onset across regions/paradigms -- this
+matches), re-expanding to a ~78 ms plateau by t=245 ms.
+
+IMPORTANT CAVEAT: this is ONE example curve from ONE panel of the paper (the
+paper itself describes it as "an example case," not a region- or
+session-specific value). It is appropriate as a first, pattern-level
+comparison ("does the SHAPE match, not the exact millisecond values") but is
+not yet the region-specific comparison (HVA vs V1 vs LGd vs HPF, as the paper
+itself breaks out in Fig 1h/1i) that would be needed for a stronger claim.
+This digitized curve is the SAME reference used for both attention layers
+(layer 0 and layer 1), i.e. it is a single external, non-attention-derived
+ground truth, not something re-fit separately per layer.
+
+=================================================================
+6. METHOD 4 -- CAUSAL ABLATION EXPERIMENT
+=================================================================
+Motivation: every relationship the base paper reports between timescale and
+its correlates (decodability in Fig 2, autocorrelation in Fig 3, nonlinearity
+in Fig 4) is explicitly correlational -- the paper itself states this
+alignment "does not imply a causal relationship." The attention model permits
+a genuinely causal test that has no analog in the base paper's methodology:
+individual attention heads can be selectively knocked out and the resulting
+accuracy cost measured directly.
+
+Ablation mechanics: nn.MultiheadAttention's forward pass is manually
+reimplemented so that one specific head's attention distribution can be
+replaced with UNIFORM attention over all valid key positions, while preserving
+that head's value-projection contribution to the output. This removes only the
+head's learned temporal/attentional weighting, not its representational
+pathway. Verified to reproduce the original (non-ablated) forward pass exactly
+when nothing is ablated.
+
+Procedure: for each (session, layer, head), ablate that one head, rerun the
+held-out test set, record baseline accuracy, ablated accuracy, and the
+accuracy drop (baseline - ablated). This gives one accuracy-drop value per
+head per session.
+
+Two versions of the correlation-with-ablation analysis were run:
+
+(A) SELF-REFERENTIAL version (uses the model's own population-mean U-shape as
+    the reference curve for "how much does this head look like the pattern").
+    Risk: some circularity, since attention is being validated against
+    attention. Result (at 9-session coverage): Spearman rho = 0.55, p = 5.7e-7,
+    pooled over all (session, layer, head) triples, n=72. Per layer: layer 0
+    rho=0.49, p=0.002, n=36; layer 1 rho=0.54, p=0.0007, n=36. Heads that look
+    more like the population U-shape hurt accuracy more when ablated.
+
+(B) ACF-PATTERN-SPECIFIC version (non-circular -- uses the digitized paper
+    curve from Section 5 as the reference instead of the model's own average).
+    This is the analysis that should be cited as primary, since it ties head
+    importance to an external, independently-measured ground truth rather than
+    to the model's own self-consistency. Result at CURRENT 11-session
+    coverage (pooled n=88, i.e. 11 sessions x 2 layers x 4 heads):
+      - Pooled: Spearman rho = 0.491, p = 1.19e-6. OLS slope = +0.049 per unit
+        correlation, slope p = 8.4e-6, r = 0.455.
+      - Layer 0 (n=44): Spearman rho = 0.439, p = 0.0029. OLS slope = 0.069,
+        slope p = 0.012, r = 0.376.
+      - Layer 1 (n=44): Spearman rho = 0.496, p = 0.00063. OLS slope = 0.025,
+        slope p = 0.0005, r = 0.505.
+    Heads whose excess-width curve more closely resembles the paper's own
+    measured timescale pattern cost more accuracy when ablated -- in BOTH
+    layers, with layer 1 showing the tighter (higher-r, higher-rho) though
+    smaller-magnitude (shallower-slope) relationship. Note also that layer 0
+    heads have a larger accuracy effect in absolute terms overall (mean
+    accuracy drop 0.073 vs layer 1's 0.030) -- a separate, more basic fact
+    from the slope/correlation comparison, and worth stating independently
+    rather than conflating "steeper slope" with "bigger overall effect,"
+    though here both point the same direction.
+    This result got STRONGER, not weaker or noisier, going from 9 to 11
+    sessions (9-session pooled rho was 0.424, p=2.1e-4) -- evidence the effect
+    is real rather than a small-n artifact.
+
+A specific concrete example worth citing/plotting directly: session
+759883607, layer 1, head 1 has the single highest correlation with the
+digitized paper pattern of all 88 (session, layer, head) combinations
+(r = 0.95) -- both curves drop sharply after stimulus onset, hit their minimum
+at essentially the same time (~75-85 ms), and re-expand along a closely
+matching trajectory afterward. Ablating that exact head produces a real
+accuracy cost (baseline accuracy 0.249 -> ablated accuracy 0.205, a drop of
+0.044, i.e. ~17.7% relative to baseline). A saved overlay figure exists at
+results/attention/session759883607_layer1_head1_vs_paper_overlay.png (shape
+comparison, z-scored to a common scale, alongside a native-units reference
+panel) and the full by-layer scatter with separate OLS fits is at
+results/ablation/head_ablation_vs_acf_pattern_by_layer.png.
+
+=================================================================
+7. THE DECODABILITY-CONFOUND TEST (IMPORTANT CAVEAT -- TESTED, NOT ASSUMED)
+=================================================================
+A natural objection (raised directly by the PI): the vertical-stripe heatmaps
+and the width U-shape might simply be showing WHERE stimulus information is
+decodable ("distance to the informative moment"), not a genuine per-query
+temporal-integration/memory scale. Only the latter (a translation-invariant,
+lag-locked notion) is properly comparable to an autocorrelation-derived
+timescale; "distance to a fixed informative moment" is a different thing.
+
+This was tested directly, not dismissed or assumed:
+
+Test 1 (self-referential, weaker): predicted_width(q) = |q - t*|, where t* is
+the key time attention attends to most on average. Result: real but modest --
+pooled r=0.34 (p=2.8e-51, n=1800) between predicted and actual excess width,
+but per-curve fit is weak (mean r=0.14 overall, 0.22 in layer 0, ~0.05/noise
+in layer 1; only 8% of curves exceed r=0.7), and the predicted curve's shape
+(a sharp V centered on one point) is much more extreme than the real, smoother
+curves -- a single global peak is too crude a model of what's happening.
+
+Test 2 (non-circular, the stronger test): correlates attention excess-width
+against an INDEPENDENT, attention-free local decodability measure (from the
+windowed logistic-regression baseline, not from the attention model itself) at
+matching query times, across the same 9 sessions available at the time.
+Result: real, moderate, LAYER-SPECIFIC. Layer 0 mean r = -0.42 (more locally
+decodable moments -> narrower attention, exactly the predicted direction under
+the PI's objection) -- real and non-trivial, roughly 15-18% of variance.
+Layer 1 mean r ~= +0.03 (no relationship). Pooled r=-0.16, p=2.9e-5, n=720
+(significant but diluted by layer 1's null).
+
+CONCLUSION (honest, quantified, not overclaimed): the PI's concern has real
+teeth in layer 0 -- part of the width/U-shape pattern there genuinely is a
+decodability-proximity effect, not a pure memory/integration timescale. But it
+is a PARTIAL explanation (~15-18% of variance in layer 0), not total, and
+there is no evidence layer 1's pattern is decodability-driven at all (null
+correlation). Recommended manuscript language: "attention width partly
+reflects proximity to locally decodable information, not a pure memory/
+integration timescale" -- cite r=-0.42 (layer 0) as the quantified version of
+this caveat, and do not present the width finding as if this were settled in
+its favor.
+
+A further, dissociation-based argument against the STRONG version of the
+objection ("attention width is nothing but decodability in disguise"): layer
+1's attention width has essentially ZERO relationship to local decodability
+(r~=0.03, Test 2 above) -- yet layer 1 heads that resemble the paper's
+independently-measured ACF/timescale curve are the ones that cost the MOST
+accuracy when ablated (Section 6B, layer 1 rho=0.496, actually the stronger of
+the two layers). If attention width in layer 1 were simply a repackaging of
+decodability, there would be nothing there for decodability to explain, since
+decodability and layer-1 width are already unrelated -- yet a real, causally
+verified, pattern-specific structure exists in layer 1 regardless. This is the
+single best available piece of evidence that attention width is not reducible
+to decodability, though it does not on its own establish what the residual,
+non-decodability-driven signal actually is.
+
+A DIRECT, NOT-YET-RUN test that would settle this quantitatively rather than
+argumentatively: a partial correlation / multiple regression predicting each
+head's ablation-accuracy-drop from BOTH (a) its resemblance to the local
+decodability curve and (b) its resemblance to the digitized ACF/timescale
+curve, simultaneously. If (b) retains significant independent explanatory
+power after controlling for (a), that is a clean quantitative answer to "is
+this just decodability." Not yet built; would reuse existing outputs from
+Sections 5-7 with one added regressor.
+
+=================================================================
+8. RESULTS SUMMARY TABLE
+=================================================================
+Analysis                          | Statistic                     | n
+-----------------------------------------------------------------------
+Random-init vs real U-shape mag.  | real ~+/-20ms vs randinit      | 4 clusters,
+                                     ~+/-2-5ms (noisy, uncorrelated  9 sessions
+                                     across clusters)
+Self-referential ablation (A),    | rho=0.55, p=5.7e-7             | 72
+  pooled
+  layer 0                         | rho=0.49, p=0.002              | 36
+  layer 1                         | rho=0.54, p=0.0007             | 36
+ACF-pattern ablation (B), pooled  | rho=0.491, p=1.19e-6;          | 88
+                                     slope=0.049, p=8.4e-6
+  layer 0                         | rho=0.439, p=0.0029;           | 44
+                                     slope=0.069, p=0.012, r=0.376
+  layer 1                         | rho=0.496, p=0.00063;          | 44
+                                     slope=0.025, p=0.0005, r=0.505
+Decodability confound, Test 1     | pooled r=0.34, p=2.8e-51       | 1800
+  (self-referential, weak)          (mean per-curve r only 0.14)
+Decodability confound, Test 2     | layer 0 mean r=-0.42;          | 720
+  (independent decoder, stronger)   layer 1 mean r~=0.03; pooled
+                                     r=-0.16, p=2.9e-5
+Best single example (session      | r=0.95 to paper's curve;       | 1 head
+  759883607, layer 1, head 1)       ablation acc drop 0.044
+                                     (baseline 0.249 -> 0.205,
+                                     -17.7% relative)
+
+=================================================================
+9. WHAT IS NOT YET DONE / OPEN GAPS
+=================================================================
+- Only 11 of 19 available HVA sessions are incorporated in the current ACF-
+  pattern-ablation numbers (Section 6B); 8 more sessions' buf250 training is
+  in flight and not yet folded in. Numbers in this document should be treated
+  as provisional until that update lands.
+- Restricted to HVA region and the Gabor-patch paradigm only. The base paper
+  spans 4 regions (LGd, V1, HVA, HPF) and 4 paradigms (Gabors, Natural Scenes,
+  Drifting Gratings, Visual Behavior/change-detection). No region or paradigm
+  generalization has been tested yet for the attention analysis.
+- The ACF/timescale reference (Section 5) is a single digitized example curve
+  from one panel, not a region-specific or session-specific ground truth. A
+  per-region breakdown (matching the paper's own Fig 1i) would be the natural
+  next step to strengthen this comparison.
+- The partial-correlation test described at the end of Section 7 (controlling
+  for decodability while testing the ACF-pattern-ablation link) has not been
+  run yet -- it is the most direct way to quantitatively settle the "is this
+  just decodability" question rather than arguing it qualitatively.
+- Separate non-attention baseline architectures (a CNN and an LSTM, plus a
+  perturbation-based "poking" analysis analogous to attention_vs_lag but for
+  non-attention models) exist in code but have only been piloted on a single
+  session -- not yet a real three-way architecture comparison, should not be
+  cited as one.
+
+=================================================================
+10. RECOMMENDED FRAMING FOR THE MANUSCRIPT
+=================================================================
+Do not merge Claim A and Claim B into one statement -- keep them structurally
+separate, because the strength of evidence and the risk profile differ:
+
+CLAIM A (attention location converges with decodability): safe, well-
+supported, easy to defend, directly addresses a "is this just decodability"
+instinct by AGREEING with it for this specific claim. Suitable as a compact,
+low-risk addition.
+
+CLAIM B (attention width reflects an integration/timescale-like structure,
+not just decodability): the larger, more interesting, and more contested
+claim. Should be presented with:
+  (i) the causal ablation evidence as the headline (Section 6, especially the
+      non-circular ACF-pattern version, 6B), since causal evidence is the one
+      thing this analysis has that the base paper's own correlational
+      analyses (Figs 2-4) do not;
+  (ii) the decodability-confound caveat stated up front, quantified (r=-0.42
+       layer 0, null in layer 1), not discovered by a reviewer later;
+  (iii) the layer-1 dissociation (Section 7, final paragraph) as the strongest
+        available counter-argument to "this is just decodability restated";
+  (iv) explicit scope disclosure: HVA only, Gabors only, n=11/19 sessions,
+       single example reference curve -- matching the disclosure style the
+       base paper itself uses for its own Fig 1f ("example case").
+
+Suggested placement: a short "convergent evidence from an independent
+architecture" passage, either as a compact supplementary figure or as a
+Discussion paragraph near the paper's existing "Temporal-frequency
+independence of the optimal temporal scale" section (where the paper is
+already in the business of stress-testing whether the timescale finding could
+be explained some other way) -- not as a new main Results figure alongside
+Figs 1-4, given the current narrower scope (one region, one paradigm, partial
+session coverage) relative to the paper's own 4x4 evidentiary standard.

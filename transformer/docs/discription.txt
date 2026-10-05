@@ -1,0 +1,67 @@
+I want to build a research project testing whether a Transformer trained to decode Gabor(or maybe latter I will add Natural Scenes, drifting gratign or behavorial data) stimulus identity from neural activity, develops temporal attention patterns that reflect independently measured neural autocorrelation timescales( extracted in our previous work, you can see the manuscript uploaded in the same directory). I want to see the attention can learn some ground truth(temporal scale) of data without told to only from decoding stimulus. 
+
+Data structure:
+
+- Neural recordings are divided into trials aligned to Gabor stimulus onset and offset (this structure also could change based on the model archtechture we choose, it could be stream of spikes were stimuls identity also be given to the decoder(I do not know details :) ))
+- Each trial contains approximately 250 ms of neural activity.
+- All time points/spikes within a trial share one Gabor stimulus label.
+- Data may include multiple recording sessions, subjects, brain regions, and neurons.
+- Autocorrelation functions and/or autocorrelation timescales were measured independently in earlier analyses.
+
+Main model:
+
+- Input: neural activity from one trial, represented as spike-event tokens or time-bin tokens depending on the available data.
+- Each token should encode neuron identity and time relative to stimulus onset.
+- Use a Transformer or Perceiver-style encoder.
+- keep in mind each sessions might have differentt number of neurons and also neurons identity differs from one sessions to other. so we should choose appropriate model for this mismatch in neurons dimention, but number of trials are the same!
+- If using learned latents, latent queries should cross-attend to neural input tokens and then interact through self-attention.
+- Use one classification output query per trial to retrieve information from the latents.
+- The output should predict the Gabor stimulus class/orientation.
+- Optionally include a learned recording-session embedding to handle differences between sessions. Session identity must not become a shortcut for stimulus prediction.
+- Train one shared multiclass model rather than separate models for different stimulus classes.
+
+Primary scientific analysis:
+
+1. Verify that the model decodes Gabor identity above suitable baselines.
+2. Extract attention matrices for every layer and head.
+3. Convert attention into an attention-versus-temporal-lag distribution.
+4. Calculate temporal attention metrics such as:
+   - attention width
+   - weighted mean attention distance;
+   - median attention lag;
+   - 80% attention-mass interval;
+   - optional fitted decay timescale.
+5. Compare learned attention timescales with independently measured autocorrelation functions or ACF timescales.
+6. Test whether known differences or ordering across subjects, sessions, regions, or conditions are reproduced by attention.
+7. Measure stability across random seeds and held-out data.
+
+Important controls:
+
+- Randomly initialized model.
+- Shuffled stimulus labels.
+- Temporally shuffled or surrogate neural data.
+- Controls for firing rate, spike count, signal-to-noise, and positional encoding.
+- Model with and without session embeddings.
+- Session-only baseline to ensure session identity cannot predict the stimulus.
+- Where appropriate, compare raw attention with attention rollout or another measure of effective information flow.
+- Ablate short- and long-timescale heads and evaluate effects on fast and slow signal components.
+
+Engineering requirements:
+
+- First inspect the repository and available data formats.
+- Keep data loading, model definitions, training, evaluation, attention extraction, ACF analysis, controls, and plotting modular.
+- Make experiments configurable rather than hard-coding dataset details.
+- Ensure train/validation/test splitting occurs at the appropriate trial, session, or subject level without leakage.
+- Save checkpoints, configurations, random seeds, metrics, and attention outputs reproducibly.
+- Begin with the smallest working baseline and one end-to-end test before scaling up.
+- Do not assume details that can be discovered from the repository.
+- Ask me concise questions when a missing choice materially affects the implementation, particularly the neural data representation, label structure, session organization, existing ACF files, and required framework.
+
+The intended scientific claim is:
+
+“A Transformer trained only to decode Gabor stimuli develops reproducible temporal attention organization that quantitatively recapitulates independently measured neural autocorrelation timescales.”
+
+Do not claim that the brain literally implements Transformer attention. The objective is to test correspondence between the model’s learned temporal organization and independently observed neural temporal structure.
+
+
+you can ask your questions about implementation and change the implementatitn if you think is necessary or improve the results. 

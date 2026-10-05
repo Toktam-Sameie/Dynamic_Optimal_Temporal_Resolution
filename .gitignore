@@ -1,18 +1,14 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-.env
-.venv/
-my_env/
-data/
-results/
-outputs/
-*.npy
+logs/
+*.log
+# data / results are never committed
 *.npz
+*.npy
 *.pkl
-*.pickle
 *.h5
-*.hdf5
-*.mat
-.DS_Store
-
+*.pt
+transformer/cache
+transformer/checkpoints
+transformer/results

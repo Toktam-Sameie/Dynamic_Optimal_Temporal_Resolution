@@ -1,0 +1,10 @@
+numpy
+scipy
+scikit-learn
+pandas
+matplotlib
+seaborn
+tqdm
+h5py
+allensdk        # Allen Brain Observatory data access (data generation)
+torch           # transformer/ and experiments/gpu only
